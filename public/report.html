@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sun Exposure Report</title>
+  <style>
+    :root {
+      --bg: #0c0e12; --panel: #14171d; --line: #262b35;
+      --text: #d7dce4; --dim: #7d8694; --amber: #f0a52c; --hot: #e05a3a;
+      --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 14px; }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 24px 18px 60px; }
+    .kicker { color: var(--dim); text-transform: uppercase; letter-spacing: .14em; font-size: 11px; }
+    h1 { font-size: 22px; margin: 6px 0 2px; }
+    .sub { color: var(--dim); font-size: 12px; margin-bottom: 20px; }
+    .hero img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+    .hero .cap { font-size: 11px; color: var(--dim); margin: 6px 2px 0; text-transform: uppercase; letter-spacing: .1em; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-top: 18px; }
+    .measured { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin-bottom: 8px; }
+    .measured.sim { color: var(--hot); }
+    .big { font-size: 52px; font-weight: 700; color: var(--amber); line-height: 1; }
+    .big small { font-size: 14px; color: var(--text); font-weight: 400; }
+    .bars { display: flex; gap: 3px; height: 44px; align-items: flex-end; margin: 16px 0 4px; }
+    .bars .b { flex: 1; background: #2a2f3a; border-radius: 2px; min-height: 4px; }
+    .bars .b.sun { background: var(--amber); }
+    .bars .b.part { background: #9a7a2f; }
+    .axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 10px; }
+    .shadeline { margin-top: 10px; color: var(--text); }
+    .wx { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .wx .hot { color: var(--hot); font-weight: 700; }
+    .cta { display: block; text-align: center; background: var(--amber); color: #14100a; font-weight: 700;
+           text-transform: uppercase; letter-spacing: .08em; padding: 15px; border-radius: 8px;
+           text-decoration: none; margin-top: 22px; font-size: 14px; }
+    footer { margin-top: 26px; color: var(--dim); font-size: 11px; text-align: center; line-height: 1.7; }
+    .heatimg { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="wrap" style="display:none">
+    <div class="kicker">sun exposure · shadow sweep</div>
+    <h1 id="address"></h1>
+    <div class="sub" id="meta"></div>
+
+    <div class="hero" id="hero" style="display:none">
+      <img id="renderImg" alt="Your patio with the fix" />
+      <div class="cap">the fix · built into your actual photo</div>
+    </div>
+
+    <div class="card">
+      <div class="measured" id="measuredTag"></div>
+      <div class="big"><span id="sunHours"></span> <small>hours of direct sun per day</small></div>
+      <div class="bars" id="bars"></div>
+      <div class="axis"><span>6am</span><span>noon</span><span>8pm</span></div>
+      <div class="shadeline" id="shadeLine"></div>
+      <div class="wx" id="wx"></div>
+    </div>
+
+    <div class="card" id="heatCard" style="display:none">
+      <div class="measured">full day · sun hours per square meter · your yard</div>
+      <img class="heatimg" id="heatImg" alt="sun-hours heatmap" />
+    </div>
+
+    <a class="cta" id="bookBtn" href="#">Book a free shade estimate →</a>
+
+    <footer id="foot"></footer>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const fmtHour = (h) => `${h % 12 === 0 ? 12 : h % 12}${h >= 12 ? 'pm' : 'am'}`;
+    const id = location.pathname.split('/').pop();
+
+    fetch(`/api/report/${id}`).then((r) => r.json()).then((rep) => {
+      if (rep.error) { document.body.innerHTML = `<p style="padding:40px">${rep.error}</p>`; return; }
+      $('wrap').style.display = 'block';
+      document.title = `Sun Report — ${rep.address}`;
+      $('address').textContent = rep.address;
+      $('meta').textContent = `prepared ${rep.createdAt.slice(0,10)} · report ${rep.id}`;
+
+      if (rep.hasRender) {
+        $('hero').style.display = 'block';
+        $('renderImg').src = `/api/render-image/${rep.id}`;
+      }
+
+      const sun = rep.sun;
+      const tag = $('measuredTag');
+      tag.textContent = sun.simulated ? `simulated data · ${MONTHS[sun.month]}` : `measured · ${sun.source} · ${MONTHS[sun.month]}`;
+      tag.classList.toggle('sim', Boolean(sun.simulated));
+      $('sunHours').textContent = sun.sunHours.toFixed(1);
+
+      for (let h = 6; h <= 20; h++) {
+        const v = sun.hourly[h] || 0;
+        const b = document.createElement('div');
+        b.className = 'b' + (v >= 0.7 ? ' sun' : v >= 0.3 ? ' part' : '');
+        b.style.height = `${Math.max(9, v * 100)}%`;
+        $('bars').appendChild(b);
+      }
+      const sunny = sun.hourly.map((v, h) => ({ v, h })).filter((x) => x.v >= 0.7);
+      $('shadeLine').textContent = sunny.length
+        ? `No shade ${fmtHour(sunny[0].h)} to ${fmtHour(sunny[sunny.length - 1].h + 1)}.`
+        : 'This spot is mostly shaded.';
+
+      if (rep.weather) {
+        $('wx').innerHTML = `🌡 This <b>${rep.weather.dayName}</b> hits <span class="hot">${rep.weather.tempF}°F</span>` +
+          `${rep.weather.simulated ? ' (simulated)' : ' (' + rep.weather.source + ')'} — ${rep.weather.shortForecast}.`;
+      }
+
+      if (sun.heatmap && sun.heatmap.dataUrl) {
+        $('heatCard').style.display = 'block';
+        $('heatImg').src = sun.heatmap.dataUrl;
+      }
+
+      $('bookBtn').href = rep.company.bookingUrl;
+      $('foot').innerHTML = `${rep.company.name} · ${rep.company.phone}<br/>Sun data ${sun.simulated ? 'simulated for demo' : 'derived from aerial imagery (Google Solar API)'} — not a construction survey.`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SunScout — patio &amp; deck lead engine</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <span class="logo">☀ SUNSCOUT</span>
+    <span class="tag">patio &amp; deck lead engine · shadow sweep · measured, not estimated</span>
+    <span class="keys" id="keyPills"></span>
+  </header>
+
+  <main>
+    <div id="sidebar">
+      <section class="step">
+        <h2><span class="n">01</span>Find the house</h2>
+        <input type="text" id="address" placeholder="123 Anywhere Dr, Prosper TX" />
+        <div class="row">
+          <button id="btnLocate">Locate</button>
+        </div>
+        <p class="hint">Then <b>click the exact spot</b> on the satellite where the patio is (or where you'd build the deck).</p>
+        <div class="status" id="geocodeStatus"></div>
+      </section>
+
+      <section class="step">
+        <h2><span class="n">02</span>Measure the sun</h2>
+        <select id="month"></select>
+        <div class="row">
+          <button id="btnAnalyze" disabled>Run shadow sweep</button>
+          <button id="btnHeatmap" class="secondary" disabled>Heatmap</button>
+        </div>
+        <div id="sunResult" style="display:none; margin-top:12px;">
+          <div class="measured-tag" id="sunTag"></div>
+          <div class="bignum"><span id="sunHours">0.0</span> <small>hours of direct sun / day</small></div>
+          <div class="hourbars" id="hourBars"></div>
+          <div class="axis"><span>6am</span><span>noon</span><span>8pm</span></div>
+          <div class="hint" id="shadeLine"></div>
+          <div class="wxline" id="wxLine"></div>
+        </div>
+        <div class="status" id="analyzeStatus"></div>
+      </section>
+
+      <section class="step">
+        <h2><span class="n">03</span>Triage listing photos</h2>
+        <p class="hint">Upload listing photos. Vision skips homes that already have cover, and flags the best backyard shot for the render.</p>
+        <div class="row">
+          <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none" />
+          <button id="btnPhotos" class="secondary">Upload photos</button>
+        </div>
+        <div class="photo-grid" id="photoGrid"></div>
+        <div class="status" id="photoStatus"></div>
+      </section>
+
+      <section class="step">
+        <h2><span class="n">04</span>Render the fix</h2>
+        <select id="renderStyle">
+          <option value="louvered">Louvered pergola (bronze aluminum)</option>
+          <option value="gable">Solid-roof gable cover</option>
+          <option value="cedar">Cedar pergola</option>
+        </select>
+        <div class="row">
+          <button id="btnRender" disabled>Render into their photo</button>
+        </div>
+        <div id="renderResult"></div>
+        <div class="status" id="renderStatus"></div>
+      </section>
+
+      <section class="step">
+        <h2><span class="n">05</span>Postcard &amp; heat report</h2>
+        <div class="row">
+          <button id="btnReport" disabled>Generate report + QR</button>
+        </div>
+        <div class="qrbox" id="qrBox" style="display:none;">
+          <img id="qrImg" alt="QR to heat report" />
+          <div class="links">
+            <a id="reportLink" target="_blank">→ heat report</a>
+            <a id="postcardLink" target="_blank">→ print postcard</a>
+          </div>
+        </div>
+        <div class="status" id="reportStatus"></div>
+      </section>
+
+      <section class="step">
+        <h2><span class="n">☰</span>Lead pipeline</h2>
+        <ul class="leadlist" id="leadList"><li style="color:var(--dim)">No reports yet.</li></ul>
+      </section>
+    </div>
+
+    <div id="map"></div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Postcard</title>
+  <style>
+    :root { --amber: #f0a52c; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #33363d; font-family: var(--mono); display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px; }
+    .toolbar { color: #cdd3dc; font-size: 12px; }
+    .toolbar button { font-family: var(--mono); background: var(--amber); border: 0; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+
+    /* 9x6 inch postcard, front & back */
+    .card { width: 9in; height: 6in; background: #000; position: relative; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+    .front img.hero { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .front .nophoto { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #777; font-size: 14px; }
+    .front .caption {
+      position: absolute; left: .35in; right: .35in; bottom: .3in;
+      background: rgba(10,11,14,.88); color: #e9edf3; border-radius: 10px;
+      padding: .16in .2in; display: flex; gap: .18in; align-items: center; font-size: 13.5px; line-height: 1.45;
+    }
+    .front .caption .msg b { color: var(--amber); }
+    .front .caption img.qr { width: .85in; height: .85in; background: #fff; padding: .04in; border-radius: 4px; margin-left: auto; flex: none; }
+    .front .kicker { position: absolute; top: .25in; left: .3in; background: rgba(10,11,14,.85); color: #cdd3dc;
+      font-size: 10px; letter-spacing: .12em; text-transform: uppercase; padding: .07in .12in; border-radius: 6px; }
+
+    .back { background: #f5f2ea; color: #1c1d20; display: flex; }
+    .back .left { flex: 1.2; padding: .45in; border-right: 1px dashed #b9b2a2; display: flex; flex-direction: column; }
+    .back .right { flex: 1; padding: .45in; display: flex; flex-direction: column; }
+    .back h2 { font-size: 15px; margin: 0 0 .12in; }
+    .back .diag { font-size: 12.5px; line-height: 1.6; }
+    .back .diag .hot { color: #c33d22; font-weight: 700; }
+    .back .bars { display: flex; gap: 2px; height: .5in; align-items: flex-end; margin: .18in 0 .04in; }
+    .back .bars .b { flex: 1; background: #d8d2c4; border-radius: 1px; min-height: 3px; }
+    .back .bars .b.sun { background: #e3971e; }
+    .back .axis { display: flex; justify-content: space-between; font-size: 8.5px; color: #8a8171; }
+    .back .cta { margin-top: auto; font-size: 12px; line-height: 1.6; }
+    .back .cta .url { color: #c33d22; font-weight: 700; }
+    .back .addr { margin-top: auto; font-size: 13px; line-height: 1.8; }
+    .back .stamp { align-self: flex-end; width: .8in; height: .95in; border: 1.5px solid #b9b2a2; border-radius: 3px;
+      display: flex; align-items: center; justify-content: center; font-size: 8px; color: #b9b2a2; text-align: center; }
+    .back .brand { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #8a8171; margin-bottom: .2in; }
+
+    @media print {
+      body { background: #fff; padding: 0; gap: 0; }
+      .toolbar { display: none; }
+      .card { box-shadow: none; page-break-after: always; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">9″ × 6″ postcard — <button onclick="print()">Print / Save PDF</button></div>
+
+  <div class="card front">
+    <div class="kicker">the fix · built into their actual photo</div>
+    <img class="hero" id="heroImg" style="display:none" alt="" />
+    <div class="nophoto" id="noPhoto">no render attached — heatmap back only</div>
+    <div class="caption">
+      <div class="msg" id="frontMsg"></div>
+      <img class="qr" id="qrFront" alt="QR" />
+    </div>
+  </div>
+
+  <div class="card back">
+    <div class="left">
+      <div class="brand" id="brand"></div>
+      <h2 id="backAddr"></h2>
+      <div class="diag" id="diag"></div>
+      <div class="bars" id="bars"></div>
+      <div class="axis"><span>6am</span><span>noon</span><span>8pm</span></div>
+      <div class="cta" id="cta"></div>
+    </div>
+    <div class="right">
+      <div class="stamp">place<br/>stamp<br/>here</div>
+      <div class="addr" id="mailAddr"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const fmtHour = (h) => `${h % 12 === 0 ? 12 : h % 12}${h >= 12 ? 'pm' : 'am'}`;
+    const id = location.pathname.split('/').pop();
+
+    fetch(`/api/report/${id}`).then((r) => r.json()).then((rep) => {
+      if (rep.error) { document.body.innerHTML = `<p style="padding:40px;color:#fff">${rep.error}</p>`; return; }
+      const sun = rep.sun;
+      const temp = rep.weather ? rep.weather.tempF : null;
+      const day = rep.weather ? rep.weather.dayName : 'saturday';
+
+      if (rep.hasRender) {
+        $('heroImg').src = `/api/render-image/${rep.id}`;
+        $('heroImg').style.display = 'block';
+        $('noPhoto').style.display = 'none';
+      } else if (sun.heatmap && sun.heatmap.dataUrl) {
+        $('heroImg').src = sun.heatmap.dataUrl;
+        $('heroImg').style.display = 'block';
+        $('noPhoto').style.display = 'none';
+      }
+
+      $('frontMsg').innerHTML =
+        `“Your patio takes <b>${sun.sunHours.toFixed(1)} hours</b> of direct sun a day.` +
+        (temp ? ` ${day.charAt(0).toUpperCase() + day.slice(1)} it hits <b>${temp}°</b>.` : '') +
+        ` Here it is with the fix.”`;
+      $('qrFront').src = rep.qrDataUrl;
+
+      $('brand').textContent = rep.company.name;
+      $('backAddr').textContent = rep.address;
+      const sunny = sun.hourly.map((v, h) => ({ v, h })).filter((x) => x.v >= 0.7);
+      $('diag').innerHTML =
+        `Measured from aerial imagery${sun.simulated ? ' (simulated demo data)' : ''}: ` +
+        `<b>${sun.sunHours.toFixed(1)} hours of direct sun a day</b>` +
+        (sunny.length ? `, no shade ${fmtHour(sunny[0].h)} to ${fmtHour(sunny[sunny.length - 1].h + 1)}.` : '.') +
+        (temp ? ` This ${day} hits <span class="hot">${temp}°F</span>.` : '');
+
+      for (let h = 6; h <= 20; h++) {
+        const v = sun.hourly[h] || 0;
+        const b = document.createElement('div');
+        b.className = 'b' + (v >= 0.7 ? ' sun' : '');
+        b.style.height = `${Math.max(8, v * 100)}%`;
+        $('bars').appendChild(b);
+      }
+
+      $('cta').innerHTML =
+        `Scan the QR (or visit <span class="url">${rep.reportUrl.replace(/^https?:\/\//, '')}</span>) ` +
+        `for your full heat report and a free shade estimate.<br/>${rep.company.phone}`;
+
+      $('mailAddr').innerHTML = `Current Resident<br/>${rep.address.split(',').join('<br/>')}`;
+    });
+  </script>
+</body>
+</html>

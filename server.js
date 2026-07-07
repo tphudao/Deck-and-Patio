@@ -16,6 +16,8 @@ const store = require('./lib/store');
 const app = express();
 app.use(express.json({ limit: '25mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+// Serve Leaflet locally so the app has no runtime CDN dependency.
+app.use('/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist')));
 
 const upload = multer({
   storage: multer.memoryStorage(),

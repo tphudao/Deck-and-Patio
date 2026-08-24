@@ -6,7 +6,9 @@
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "cf:setup": "node scripts/cf-setup.js",
+    "test": "node scripts/sigv4-selftest.js"
   },
   "engines": {
     "node": ">=18"

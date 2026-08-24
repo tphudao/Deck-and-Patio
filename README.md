@@ -59,9 +59,100 @@ direct sun at each hour → daily sun hours. Summing across hours per pixel
 produces the yard heatmap. No ML estimation involved; it's geometry from real
 elevation data.
 
+## Storing leads in Cloudflare (optional)
+
+By default every lead lands in `data/` on the local disk, which is fine on your
+own machine but disappears on most hosts (Render, Fly, Railway, Workers) when
+the container restarts. Point the app at Cloudflare and leads survive: **D1**
+(SQLite) holds the report records, **R2** holds the pergola render PNGs.
+
+Both switch on independently via env vars — no code changes, no wrangler at
+runtime. Skip R2 and renders stay on disk; skip both and nothing changes.
+
+### 1. Create a Cloudflare account
+
+Sign up at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+D1's and R2's free tiers cover this app comfortably (5 GB of D1 storage, 10 GB
+of R2, and R2 charges no egress fees). R2 asks for a payment card at activation
+even on the free tier.
+
+### 2. Grab your account ID
+
+Dashboard → pick your account → the **Account ID** is in the right-hand sidebar
+(a 32-character hex string). That is `CLOUDFLARE_ACCOUNT_ID`.
+
+### 3. Create the D1 database
+
+Dashboard → **Storage & Databases** → **D1 SQL Database** → **Create** →
+name it `sunscout`. Copy the **Database ID** shown on the database page into
+`CLOUDFLARE_D1_DATABASE_ID`.
+
+Or from the CLI: `npx wrangler d1 create sunscout` prints the same ID.
+
+You do **not** need to create any tables — the app creates the `reports` table
+on first use.
+
+### 4. Create an API token for D1
+
+**My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**:
+
+- Permissions: **Account** → **D1** → **Edit**
+- Account Resources: include the account from step 2
+
+Create it and copy the token into `CLOUDFLARE_API_TOKEN`. Cloudflare shows the
+value once — if you lose it, roll a new token.
+
+### 5. Create the R2 bucket (for render images)
+
+Dashboard → **R2 Object Storage** → **Create bucket** → name it `sunscout`
+(that name goes in `CLOUDFLARE_R2_BUCKET`). Leave it **private**; the app
+serves images through `/api/render-image/:id`, so the bucket never needs
+public access.
+
+Then **R2** → **API** → **Manage API tokens** → **Create API token** with
+**Object Read & Write** scoped to that bucket. Copy the **Access Key ID** and
+**Secret Access Key** into `CLOUDFLARE_R2_ACCESS_KEY_ID` and
+`CLOUDFLARE_R2_SECRET_ACCESS_KEY`.
+
+### 6. Fill in `.env` and verify
+
+```bash
+cp .env.example .env      # if you haven't already
+# paste the five values from steps 2-5 into .env
+
+npm run cf:setup
+```
+
+`cf:setup` creates the D1 table, counts the rows in it, and round-trips a test
+object through R2. It prints a line per service, so a typo'd token or a
+misnamed bucket shows up immediately instead of at the first real lead.
+
+### 7. Start the app
+
+```bash
+npm start
+```
+
+The banner now reports where leads go:
+
+```
+Lead records:               Cloudflare D1
+Render images:              Cloudflare R2 (sunscout)
+```
+
+Leads already sitting in `data/reports.json` are **not** migrated
+automatically — the file stays on disk, and new leads go to D1 from here.
+
+### Keeping the credentials safe
+
+`.env` is gitignored — keep it that way; an API token in a commit is a token
+you have to roll. On a host, set the same six variables as environment
+variables / secrets in that platform's dashboard rather than shipping a `.env`.
+
 ## Notes
 
-- Reports/leads persist to `data/reports.json` (flat file; swap in a DB later).
+- Leads persist to `data/reports.json` by default, or to Cloudflare D1 + R2
+  when the `CLOUDFLARE_*` vars are set (see above).
 - NWS weather is US-only; elsewhere it falls back to a labeled placeholder.
 - Solar API coverage is most of the US + parts of EU; uncovered parcels fall
   back to labeled simulated data instead of failing the demo.

@@ -1,5 +1,4 @@
 const path = require('path');
-const fs = require('fs');
 const express = require('express');
 const multer = require('multer');
 const QRCode = require('qrcode');
@@ -23,8 +22,6 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 12 * 1024 * 1024, files: 12 },
 });
-
-const RENDER_DIR = path.join(store.DATA_DIR, 'renders');
 
 function baseUrl(req) {
   return config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
@@ -103,7 +100,7 @@ app.post('/api/report', async (req, res) => {
     const { address, lat, lng, sun, weather, renderImage, listingMeta } = req.body;
     if (!address || !sun) return res.status(400).json({ error: 'address and sun analysis required' });
 
-    const report = store.createReport({
+    const report = await store.createReport({
       address,
       lat,
       lng,
@@ -114,10 +111,9 @@ app.post('/api/report', async (req, res) => {
     });
 
     if (renderImage && renderImage.startsWith('data:image/')) {
-      fs.mkdirSync(RENDER_DIR, { recursive: true });
       const b64 = renderImage.slice(renderImage.indexOf(',') + 1);
-      fs.writeFileSync(path.join(RENDER_DIR, `${report.id}.png`), Buffer.from(b64, 'base64'));
-      store.updateReport(report.id, { hasRender: true });
+      await store.putRender(report.id, Buffer.from(b64, 'base64'));
+      await store.updateReport(report.id, { hasRender: true });
       report.hasRender = true;
     }
 
@@ -130,7 +126,7 @@ app.post('/api/report', async (req, res) => {
 });
 
 app.get('/api/report/:id', async (req, res) => {
-  const report = store.getReport(req.params.id);
+  const report = await store.getReport(req.params.id);
   if (!report) return res.status(404).json({ error: 'report not found' });
   const url = `${baseUrl(req)}/r/${report.id}`;
   res.json({
@@ -141,31 +137,43 @@ app.get('/api/report/:id', async (req, res) => {
   });
 });
 
-app.get('/api/reports', (_req, res) => {
-  res.json(
-    store.listReports().map(({ id, createdAt, address, sun, weather, hasRender }) => ({
-      id,
-      createdAt,
-      address,
-      sunHours: sun ? sun.sunHours : null,
-      simulated: sun ? sun.simulated : true,
-      tempF: weather ? weather.tempF : null,
-      hasRender,
-    }))
-  );
+app.get('/api/reports', async (_req, res) => {
+  try {
+    const reports = await store.listReports();
+    res.json(
+      reports.map(({ id, createdAt, address, sun, weather, hasRender }) => ({
+        id,
+        createdAt,
+        address,
+        sunHours: sun ? sun.sunHours : null,
+        simulated: sun ? sun.simulated : true,
+        tempF: weather ? weather.tempF : null,
+        hasRender,
+      }))
+    );
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
 });
 
-app.get('/api/render-image/:id', (req, res) => {
-  const file = path.join(RENDER_DIR, `${req.params.id.replace(/[^a-f0-9]/g, '')}.png`);
-  if (!fs.existsSync(file)) return res.status(404).end();
-  res.sendFile(file);
+app.get('/api/render-image/:id', async (req, res) => {
+  try {
+    const png = await store.getRender(req.params.id);
+    if (!png) return res.status(404).end();
+    res.type('png').send(png);
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
 });
 
 app.get('/r/:id', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'report.html')));
 app.get('/postcard/:id', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'postcard.html')));
 
 app.listen(config.port, () => {
+  const backend = store.describeBackend();
   console.log(`SunScout running on http://localhost:${config.port}`);
+  console.log(`  Lead records:               ${backend.records}`);
+  console.log(`  Render images:              ${backend.renders}`);
   console.log(`  Solar API (measured sun):   ${config.googleKey ? 'ON' : 'off — simulated'}`);
   console.log(`  Claude vision (photo triage): ${config.anthropicKey ? 'ON' : 'off — simulated'}`);
   console.log(`  Gemini (pergola renders):   ${config.geminiKey ? 'ON' : 'off — disabled'}`);
